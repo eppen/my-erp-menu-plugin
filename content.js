@@ -34,12 +34,13 @@ function setPendingSyncInfo(info) {
     pendingSyncInfo = Object.assign({}, info, { _ts: Date.now() });
 }
 
-function suspendAutoTagSync(topLevelMenu, itemText) {
+function suspendAutoTagSync(topLevelMenu, itemText, itemPath) {
     autoTagSyncSuspended = true;
     suspendedMenuHint = {
         title: itemText || topLevelMenu || '',
         topLevelMenu: topLevelMenu || '',
-        text: itemText || ''
+        text: itemText || '',
+        path: Array.isArray(itemPath) ? itemPath.map(normalizeMenuText).filter(Boolean) : []
     };
 }
 
@@ -163,6 +164,8 @@ function rememberTabContext(ctx) {
         key: ctx.key || '',
         href: ctx.href || '',
         id: ctx.id || '',
+        // 模块内相对路径（与左侧克隆菜单的 getMenuItemPath 口径一致），用于区分同名菜单项
+        path: Array.isArray(ctx.path) ? ctx.path.map(normalizeMenuText).filter(Boolean) : [],
         _ts: Date.now(),
         _keys: []
     };
@@ -206,7 +209,8 @@ function rebindTabContextFromTag(info) {
         base = {
             topLevelMenu: suspendedMenuHint.topLevelMenu,
             text: suspendedMenuHint.text,
-            title: suspendedMenuHint.title
+            title: suspendedMenuHint.title,
+            path: suspendedMenuHint.path
         };
     }
     if (!base || !base.topLevelMenu) return;
@@ -217,7 +221,12 @@ function rebindTabContextFromTag(info) {
         name: info.name || base.name || '',
         key: info.key || base.key || '',
         href: info.href || base.href || '',
-        id: info.id || base.id || ''
+        id: info.id || base.id || '',
+        path: (base.path && base.path.length > 0)
+            ? base.path
+            : ((info.path && info.path.length > 0)
+                ? info.path
+                : ((suspendedMenuHint && suspendedMenuHint.path) || []))
     });
 }
 
@@ -640,6 +649,13 @@ function normalizeMenuText(text) {
     return (text || '').replace(/\s+/g, ' ').trim();
 }
 
+// 取分组标题的纯文本：优先 span（避免把箭头/图标文本混进路径段）
+function getSubmenuTitleText(titleEl) {
+    if (!titleEl) return '';
+    const span = titleEl.querySelector('span');
+    return normalizeMenuText(span ? span.innerText : titleEl.innerText);
+}
+
 function getTopLevelTitleFromLi(topLi) {
     const topTitleEl = topLi.querySelector(':scope > .ivu-menu-submenu-title, :scope > div.ivu-menu-submenu-title');
     const el = topTitleEl || topLi.querySelector('.ivu-menu-submenu-title');
@@ -751,19 +767,25 @@ function findMenuMatchForTitle(title) {
     return candidates[0];
 }
 
+// 同名命中较多时，按路径挑出唯一命中项；无命中回退首个（保持旧行为）
+function pickByPath(candidates, path, getPath) {
+    if (!candidates || candidates.length === 0) return null;
+    const hasPath = Array.isArray(path) && path.length > 0;
+    if (candidates.length > 1 && hasPath) {
+        const pathHit = candidates.find(el => pathsEqual(getPath(el), path, currentTopLevelMenuName));
+        if (pathHit) return pathHit;
+    }
+    return candidates[0];
+}
+
 // 展开左侧菜单中目标项的祖先，并高亮该项
-function highlightLeftMenuItem(text) {
+function highlightLeftMenuItem(text, path) {
     const container = document.querySelector('.custom-sub-menu-container');
     if (!container || !text) return;
 
-    const items = container.querySelectorAll('.ivu-menu-item');
-    let target = null;
-    for (const item of items) {
-        if (getMenuItemText(item) === text) {
-            target = item;
-            break;
-        }
-    }
+    const textHits = Array.from(container.querySelectorAll('.ivu-menu-item'))
+        .filter(item => getMenuItemText(item) === text);
+    const target = pickByPath(textHits, path, getMenuItemPath);
 
     container.querySelectorAll('.ivu-menu-item').forEach(i => {
         i.classList.remove('ivu-menu-item-active', 'ivu-menu-item-selected');
@@ -778,22 +800,20 @@ function highlightLeftMenuItem(text) {
         return;
     }
 
-    const titles = container.querySelectorAll('.ivu-menu-submenu-title');
-    for (const title of titles) {
-        const titleText = normalizeMenuText(title.querySelector('span')?.innerText || title.innerText);
-        if (titleText === text) {
-            const nextUl = title.nextElementSibling;
-            if (nextUl && nextUl.tagName === 'UL') {
-                nextUl.classList.remove('erp-submenu-collapsed');
-                nextUl.style.display = 'block';
-                const arrow = title.querySelector('.ivu-icon-ios-arrow-down');
-                if (arrow) arrow.style.transform = 'rotate(0deg)';
-            }
-            expandAncestors(title, container);
-            if (typeof title.scrollIntoView === 'function') {
-                title.scrollIntoView({ block: 'nearest' });
-            }
-            break;
+    const titleHits = Array.from(container.querySelectorAll('.ivu-menu-submenu-title'))
+        .filter(title => getSubmenuTitleText(title) === text);
+    const titleTarget = pickByPath(titleHits, path, getMenuItemPath);
+    if (titleTarget) {
+        const nextUl = titleTarget.nextElementSibling;
+        if (nextUl && nextUl.tagName === 'UL') {
+            nextUl.classList.remove('erp-submenu-collapsed');
+            nextUl.style.display = 'block';
+            const arrow = titleTarget.querySelector('.ivu-icon-ios-arrow-down');
+            if (arrow) arrow.style.transform = 'rotate(0deg)';
+        }
+        expandAncestors(titleTarget, container);
+        if (typeof titleTarget.scrollIntoView === 'function') {
+            titleTarget.scrollIntoView({ block: 'nearest' });
         }
     }
 }
@@ -832,25 +852,28 @@ function activateTopLevelMenu(topLevelMenuName) {
     return false;
 }
 
-function syncLeftMenuFromMenuItem(topLevelMenu, itemText) {
+function syncLeftMenuFromMenuItem(topLevelMenu, itemText, itemPath) {
     if (!topLevelMenu) return false;
+    const path = Array.isArray(itemPath) ? itemPath.map(normalizeMenuText).filter(Boolean) : [];
     // 已知正确模块：挂起自动同步，防止随后 tab 观察/轮询按歧义标题切错
-    suspendAutoTagSync(topLevelMenu, itemText);
+    suspendAutoTagSync(topLevelMenu, itemText, path);
     rememberTabContext({
         topLevelMenu,
         text: itemText || topLevelMenu,
-        title: itemText || topLevelMenu
+        title: itemText || topLevelMenu,
+        path
     });
     setPendingSyncInfo({
         title: itemText || topLevelMenu,
         name: '',
         id: '',
-        key: itemText || topLevelMenu
+        key: itemText || topLevelMenu,
+        path
     });
     lastSyncedTagKey = pendingSyncInfo.key;
     activateTopLevelMenu(topLevelMenu);
     if (itemText) {
-        setTimeout(() => highlightLeftMenuItem(itemText), 40);
+        setTimeout(() => highlightLeftMenuItem(itemText, path), 40);
     }
     return true;
 }
@@ -870,7 +893,7 @@ function syncLeftMenuToActiveTab(forcedInfo) {
         rebindTabContextFromTag(info);
         activateTopLevelMenu(cached.topLevelMenu);
         if (cached.text) {
-            setTimeout(() => highlightLeftMenuItem(cached.text), 40);
+            setTimeout(() => highlightLeftMenuItem(cached.text, cached.path), 40);
         }
         return true;
     }
@@ -884,18 +907,19 @@ function syncLeftMenuToActiveTab(forcedInfo) {
             name: info.name || '',
             key: info.key || '',
             href: info.href || '',
-            id: info.id || ''
+            id: info.id || '',
+            path: routeMatch.path || []
         });
         activateTopLevelMenu(routeMatch.topLevelMenu);
         if (routeMatch.text) {
-            setTimeout(() => highlightLeftMenuItem(routeMatch.text), 40);
+            setTimeout(() => highlightLeftMenuItem(routeMatch.text, routeMatch.path), 40);
         }
         return true;
     }
 
     // 无缓存、无唯一路由：绝不按标题切模块，仅在当前模块里尝试高亮
     if (info.title) {
-        setTimeout(() => highlightLeftMenuItem(info.title), 40);
+        setTimeout(() => highlightLeftMenuItem(info.title, info.path), 40);
     }
 
     const payload = {
@@ -1117,9 +1141,9 @@ function initSubMenuInteractions(rootElement, topLevelMenuName = null) {
              
              // 使用顶级菜单名称+路径+文本进行精确匹配
              const topMenu = topLevelMenuName || currentTopLevelMenuName;
-             if (topMenu) suspendAutoTagSync(topMenu, itemText);
+             if (topMenu) suspendAutoTagSync(topMenu, itemText, itemPath);
              triggerOriginalClick(itemText, itemPath, topMenu);
-             if (topMenu) syncLeftMenuFromMenuItem(topMenu, itemText);
+             if (topMenu) syncLeftMenuFromMenuItem(topMenu, itemText, itemPath);
         });
     });
 }
@@ -1149,7 +1173,7 @@ function getMenuItemFullPath(menuItem) {
         if (parentSubmenu) {
             const title = parentSubmenu.querySelector('.ivu-menu-submenu-title');
             if (title) {
-                const titleText = title.innerText.trim();
+                const titleText = getSubmenuTitleText(title);
                 if (titleText) {
                     path.unshift(titleText);
                 }
@@ -1354,7 +1378,8 @@ function findOriginalMenuItemByRoute(route) {
                 bestCount = 1;
                 best = {
                     text: normalizeMenuText(item.innerText),
-                    topLevelMenu: topTitle
+                    topLevelMenu: topTitle,
+                    path: stripTopFromPath(getMenuItemFullPath(item), topTitle)
                 };
             } else if (score === bestScore && bestScore > 0) {
                 bestCount++;
@@ -1413,18 +1438,19 @@ function openFavorite(fav) {
     const subPath = fav.path && fav.path.length > 1 ? fav.path.slice(1) : [];
     // 先挂起自动同步，再打开（避免 tag.click 抢先按歧义标题切错左侧）
     if (topMenu) {
-        suspendAutoTagSync(topMenu, fav.text);
+        suspendAutoTagSync(topMenu, fav.text, subPath);
         rememberTabContext({
             topLevelMenu: topMenu,
             text: fav.text,
             title: fav.text,
             name: fav.routeName || '',
             key: fav.routeKey || '',
-            href: fav.routeHref || ''
+            href: fav.routeHref || '',
+            path: subPath
         });
     }
     triggerOriginalClick(fav.text, subPath, topMenu);
-    if (topMenu) syncLeftMenuFromMenuItem(topMenu, fav.text);
+    if (topMenu) syncLeftMenuFromMenuItem(topMenu, fav.text, subPath);
 }
 
 function triggerOriginalClick(text, path = [], topLevelMenuName = null) {
@@ -1575,7 +1601,7 @@ function getMenuItemPath(menuItem) {
         if (parentSubmenu) {
             const title = parentSubmenu.querySelector('.ivu-menu-submenu-title');
             if (title) {
-                const titleText = title.innerText.trim();
+                const titleText = getSubmenuTitleText(title);
                 if (titleText) {
                     path.unshift(titleText);
                 }
@@ -1892,7 +1918,7 @@ function getMenuItemFullPathFromOriginal(menuItem) {
         if (parentSubmenu) {
             const title = parentSubmenu.querySelector('.ivu-menu-submenu-title');
             if (title) {
-                const titleText = title.innerText.trim();
+                const titleText = getSubmenuTitleText(title);
                 if (titleText) {
                     path.unshift(titleText);
                 }
@@ -1946,9 +1972,10 @@ function displaySearchResults(results, searchDropdown, query) {
         
         li.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (result.topLevelMenu) suspendAutoTagSync(result.topLevelMenu, result.text);
-            triggerOriginalClick(result.text, result.path.slice(1), result.topLevelMenu);
-            syncLeftMenuFromMenuItem(result.topLevelMenu, result.text);
+            const subPath = result.path.slice(1);
+            if (result.topLevelMenu) suspendAutoTagSync(result.topLevelMenu, result.text, subPath);
+            triggerOriginalClick(result.text, subPath, result.topLevelMenu);
+            syncLeftMenuFromMenuItem(result.topLevelMenu, result.text, subPath);
 
             searchDropdown.querySelectorAll('.search-result-item-active').forEach(el => {
                 el.classList.remove('search-result-item-active');

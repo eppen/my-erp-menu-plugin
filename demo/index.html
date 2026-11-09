@@ -40,7 +40,7 @@
       top: 72px;
       left: 0;
       bottom: 0;
-      width: 200px;
+      width: 260px;
       background: #001529;
       color: #fff;
       z-index: 100;
@@ -96,6 +96,13 @@
       font-size: 14px;
       user-select: none;
     }
+    /* Submenu title indent per nesting level: 16 / 36 / 56 / 76 / 96px
+       (keeps a 26px offset from the matching leaf indent). */
+    .ivu-menu .ivu-menu-submenu-title { padding-left: 36px; }
+    .ivu-menu .ivu-menu .ivu-menu-submenu-title { padding-left: 56px; }
+    .ivu-menu .ivu-menu .ivu-menu .ivu-menu-submenu-title { padding-left: 76px; }
+    .ivu-menu .ivu-menu .ivu-menu .ivu-menu .ivu-menu-submenu-title { padding-left: 96px; }
+
     .ivu-menu-submenu-title:hover {
       background: rgba(255,255,255,0.08);
     }
@@ -114,6 +121,10 @@
     .ivu-menu .ivu-menu {
       background: rgba(0,0,0,0.15);
     }
+    /* Level 3 and deeper: no further darkening, keeps text readable */
+    .ivu-menu .ivu-menu .ivu-menu {
+      background: transparent;
+    }
 
     .ivu-menu-item {
       padding: 10px 16px 10px 42px;
@@ -122,6 +133,12 @@
       font-size: 13px;
       user-select: none;
     }
+    /* Leaf indent per nesting level: 42 / 62 / 82 / 102 / 122px.
+       Level 6 and deeper inherit the level-5 indent (122px). */
+    .ivu-menu .ivu-menu > .ivu-menu-item { padding-left: 62px; }
+    .ivu-menu .ivu-menu .ivu-menu > .ivu-menu-item { padding-left: 82px; }
+    .ivu-menu .ivu-menu .ivu-menu .ivu-menu > .ivu-menu-item { padding-left: 102px; }
+    .ivu-menu .ivu-menu .ivu-menu .ivu-menu .ivu-menu > .ivu-menu-item { padding-left: 122px; }
     .ivu-menu-item:hover {
       color: #fff;
       background: rgba(255,255,255,0.06);
@@ -133,7 +150,7 @@
     }
 
     .main.ivu-layout {
-      margin-left: 200px;
+      margin-left: 260px;
       min-height: calc(100vh - 72px);
       transition: margin-left 0.2s;
     }
@@ -256,7 +273,7 @@
   </style>
 </head>
 <body class="has-banner">
-  <div class="demo-banner">
+  <div class="demo-banner" style="display: none;">
     <strong>Extension Test Demo</strong> —
     Install <em>ERP Menu Layout Modifier</em>, then refresh this page.
     Expected: left sidebar becomes a <strong>top navigation bar</strong> + <strong>left sub-menu</strong>.
@@ -298,8 +315,47 @@
                 <i class="ivu-icon-ios-arrow-down">▾</i>
               </div>
               <ul class="ivu-menu">
-                <li class="ivu-menu-item" data-page="角色管理">角色管理</li>
+                <li class="ivu-menu-submenu">
+                  <div class="ivu-menu-submenu-title">
+                    <span>角色管理</span>
+                    <i class="ivu-icon-ios-arrow-down">▾</i>
+                  </div>
+                  <ul class="ivu-menu">
+                    <li class="ivu-menu-submenu">
+                      <div class="ivu-menu-submenu-title">
+                        <span>数据权限</span>
+                        <i class="ivu-icon-ios-arrow-down">▾</i>
+                      </div>
+                      <ul class="ivu-menu">
+                        <li class="ivu-menu-item" data-page="部门数据范围">部门数据范围</li>
+                        <li class="ivu-menu-item" data-page="自定义数据范围">自定义数据范围</li>
+                        <li class="ivu-menu-item" data-page="计划任务">计划任务</li>
+                      </ul>
+                    </li>
+                  </ul>
+                </li>
                 <li class="ivu-menu-item" data-page="菜单权限">菜单权限</li>
+              </ul>
+            </li>
+            <!--计划任务--任务管理与任务监控并列同级，任务看板挂在任务监控下-->
+            <li class="ivu-menu-submenu">
+              <div class="ivu-menu-submenu-title">
+                <span>计划任务</span>
+                <i class="ivu-icon-ios-arrow-down">▾</i>
+              </div>
+              <ul class="ivu-menu">
+                <li class="ivu-menu-item" data-page="任务管理">任务管理</li>
+                <li class="ivu-menu-item" data-page="计划任务">计划任务</li>
+
+                <li class="ivu-menu-submenu">
+                  <div class="ivu-menu-submenu-title">
+                    <span>任务监控</span>
+                    <i class="ivu-icon-ios-arrow-down">▾</i>
+                  </div>
+                  <ul class="ivu-menu">
+                    <li class="ivu-menu-item" data-page="任务看板">任务看板</li>
+                  </ul>
+                </li>
               </ul>
             </li>
           </ul>
@@ -311,7 +367,32 @@
           </div>
           <ul class="ivu-menu">
             <li class="ivu-menu-item" data-page="采购申请">采购申请</li>
-            <li class="ivu-menu-item" data-page="采购订单">采购订单</li>
+            <li class="ivu-menu-submenu">
+              <div class="ivu-menu-submenu-title">
+                <span>采购订单</span>
+                <i class="ivu-icon-ios-arrow-down">▾</i>
+              </div>
+              <ul class="ivu-menu">
+                <li class="ivu-menu-submenu">
+                  <div class="ivu-menu-submenu-title">
+                    <span>外协订单</span>
+                    <i class="ivu-icon-ios-arrow-down">▾</i>
+                  </div>
+                  <ul class="ivu-menu">
+                    <li class="ivu-menu-submenu">
+                      <div class="ivu-menu-submenu-title">
+                        <span>工序委外</span>
+                        <i class="ivu-icon-ios-arrow-down">▾</i>
+                      </div>
+                      <ul class="ivu-menu">
+                        <li class="ivu-menu-item" data-page="委外对账">委外对账</li>
+                        <li class="ivu-menu-item" data-page="委外发料">委外发料</li>
+                      </ul>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
             <li class="ivu-menu-item" data-page="供应商档案">供应商档案</li>
           </ul>
         </li>
@@ -383,7 +464,32 @@
             <i>⚙️</i><span>基础资料</span>
           </div>
           <ul class="ivu-menu">
-            <li class="ivu-menu-item" data-page="物料主数据">物料主数据</li>
+            <li class="ivu-menu-submenu">
+              <div class="ivu-menu-submenu-title">
+                <span>物料主数据</span>
+                <i class="ivu-icon-ios-arrow-down">▾</i>
+              </div>
+              <ul class="ivu-menu">
+                <li class="ivu-menu-submenu">
+                  <div class="ivu-menu-submenu-title">
+                    <span>分类管理</span>
+                    <i class="ivu-icon-ios-arrow-down">▾</i>
+                  </div>
+                  <ul class="ivu-menu">
+                    <li class="ivu-menu-submenu">
+                      <div class="ivu-menu-submenu-title">
+                        <span>生产类物料</span>
+                        <i class="ivu-icon-ios-arrow-down">▾</i>
+                      </div>
+                      <ul class="ivu-menu">
+                        <li class="ivu-menu-item" data-page="半成品物料">半成品物料</li>
+                        <li class="ivu-menu-item" data-page="原材料物料">原材料物料</li>
+                      </ul>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
             <li class="ivu-menu-item" data-page="仓库档案">仓库档案</li>
           </ul>
         </li>
@@ -438,6 +544,7 @@
           <li>确认左侧深色侧边栏消失，顶部出现蓝色导航，左侧出现子菜单</li>
           <li>确认原白色顶栏（图标/用户下拉）消失，并出现在蓝色插件顶栏右侧（可在扩展弹窗切换左侧/右侧）</li>
           <li>点击顶部不同一级菜单，左侧子菜单应切换</li>
+          <li>逐级点击展开 系统管理 &gt; 权限配置 &gt; 角色管理 &gt; 数据权限，左侧子菜单应逐级缩进到第 5 层（采购管理、基础资料下也有 4~5 层分支可测）</li>
           <li>点击顶栏左侧 ☰ 按钮，左侧子菜单应收起、内容区占满宽度；再次点击应恢复</li>
           <li>点击扩展图标，关闭「启用菜单调整」，应恢复左侧原始菜单与原顶栏</li>
           <li>（可选）缩小浏览器窗口，顶部菜单过多时应出现「更多」折叠</li>

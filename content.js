@@ -1045,6 +1045,7 @@ function initTagNavSync() {
     if (!tagNavPollTimer) {
         tagNavPollTimer = setInterval(() => {
             if (!isMenuModificationEnabled) return;
+            if (document.hidden) return;
             if (!document.querySelector('.custom-top-menu-container')) return;
             if (autoTagSyncSuspended) {
                 adoptActiveTagKeyIfMatchesHint(getActiveTagInfo());
@@ -2035,30 +2036,49 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 // 监听 DOM 变化，适配动态加载的单页应用
-const observer = new MutationObserver((mutations) => {
+// 同一帧内的多次变更合并处理，避免每个 mutation 都触发全文档查询
+let observerPending = false;
+
+function handleDomMutations() {
     // 只有在启用状态下才检查和应用布局
     if (!isMenuModificationEnabled) return;
-    
-    // 检查原来的菜单容器是否出现
-    if (document.querySelector('.sider-memutree-conainter') && !document.querySelector('.custom-top-menu-container')) {
-        applyCustomLayout();
+    // 页面不可见时不做布局适配，切回前台再补
+    if (document.hidden) return;
+
+    const topMenu = document.querySelector('.custom-top-menu-container');
+
+    // 原来的菜单容器出现且顶栏尚未改造，执行一次性改造
+    if (!topMenu) {
+        if (document.querySelector('.sider-memutree-conainter')) {
+            applyCustomLayout();
+        }
         return;
     }
 
     // 顶栏已改造，但原 header 控件晚出现时补迁
-    const topMenu = document.querySelector('.custom-top-menu-container');
     const customContent = document.querySelector('.custom-content-con');
-    if (topMenu && customContent && !topMenu.contains(customContent)) {
+    if (customContent && !topMenu.contains(customContent)) {
         relocateHeaderActions(topMenu);
     }
 
-    if (topMenu && !topMenu.querySelector('.custom-sider-trigger')) {
+    if (!topMenu.querySelector('.custom-sider-trigger')) {
         initLeftSiderCollapse(topMenu);
     }
 
-    if (topMenu && document.querySelector('.tags-nav')) {
+    // tagNav 已绑定且原节点仍在 DOM 中时，跳过全文档查询
+    const tagNavReady = tagNavObservedRoot && document.contains(tagNavObservedRoot);
+    if (!tagNavReady && document.querySelector('.tags-nav')) {
         initTagNavSync();
     }
+}
+
+const observer = new MutationObserver(() => {
+    if (observerPending) return;
+    observerPending = true;
+    requestAnimationFrame(() => {
+        observerPending = false;
+        handleDomMutations();
+    });
 });
 
 // 开始监听 body

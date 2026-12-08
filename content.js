@@ -10,6 +10,9 @@ let currentTopLevelMenuName = null;
 // 顶栏操作区位置：'left' | 'right'
 let headerActionsPosition = 'right';
 
+// 命中已打开页签后是否自动刷新
+let autoRefreshOpenedTab = true;
+
 // 左侧子菜单整栏收起状态（内存态，避免 storage 异步竞态）
 let leftSiderCollapsed = false;
 
@@ -1401,6 +1404,79 @@ function findMenuMatchForTag(info) {
     });
 }
 
+// 页签栏 / 顶栏内的刷新入口选择器（真机上不对就在这里调整）
+const REFRESH_BUTTON_SELECTORS = [
+    '.ivu-icon-ios-refresh',
+    '.ivu-icon-md-refresh',
+    '[class*="refresh" i]',
+    '[title*="刷新"]',
+    '[title*="refresh" i]',
+    '[aria-label*="刷新"]',
+    '[aria-label*="refresh" i]'
+];
+
+// 整页兜底搜索用的更严格选择器，避免误命中内容区里 class 恰好含 refresh 的容器
+const REFRESH_BUTTON_FALLBACK_SELECTORS = [
+    '.ivu-icon-ios-refresh',
+    '.ivu-icon-md-refresh',
+    '[title*="刷新"]',
+    '[title*="refresh" i]',
+    '[aria-label*="刷新"]',
+    '[aria-label*="refresh" i]',
+    'button[class*="refresh" i]',
+    '.ivu-btn[class*="refresh" i]'
+];
+
+function pickRefreshCandidate(root, selectors) {
+    for (const selector of selectors) {
+        let candidates;
+        try {
+            candidates = root.querySelectorAll(selector);
+        } catch (err) {
+            continue;
+        }
+        for (const el of candidates) {
+            if (!el || el.disabled) continue;
+            // 排除页签自身（tag 内部的 close/refresh 类节点不是页面刷新入口）
+            if (el.closest('.ivu-tag')) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) continue;
+            return el;
+        }
+    }
+    return null;
+}
+
+// 在页签栏 / 顶栏 / 内容区查找刷新按钮，找不到返回 null
+function findRefreshButton() {
+    const scopedRoots = [
+        document.querySelector('.tags-nav'),
+        document.querySelector('.tag-nav-wrapper'),
+        document.querySelector('.custom-content-con')
+    ].filter(Boolean);
+    for (const root of scopedRoots) {
+        const found = pickRefreshCandidate(root, REFRESH_BUTTON_SELECTORS);
+        if (found) return found;
+    }
+    if (document.body) {
+        return pickRefreshCandidate(document.body, REFRESH_BUTTON_FALLBACK_SELECTORS);
+    }
+    return null;
+}
+
+// 刷新当前页签：优先点页面自带刷新按钮，否则整页 reload
+function refreshOpenedTab() {
+    const btn = findRefreshButton();
+    if (btn) {
+        console.log('ERP Menu Plugin: refresh opened tab via page button', btn);
+        btn.click();
+        return true;
+    }
+    console.log('ERP Menu Plugin: no refresh button found, reload page');
+    window.location.reload();
+    return false;
+}
+
 function activateExistingTagByRoute(route, title) {
     const tags = Array.from(document.querySelectorAll('.tags-nav .ivu-tag'));
     if (tags.length === 0) return false;
@@ -1430,6 +1506,10 @@ function activateExistingTagByRoute(route, title) {
     if (info) {
         setPendingSyncInfo(info);
         lastSyncedTagKey = info.key;
+    }
+    // 已打开页签再次点击：等页签激活 / 路由切换完成后再刷新内容
+    if (autoRefreshOpenedTab) {
+        setTimeout(refreshOpenedTab, 60);
     }
     return true;
 }
@@ -1992,11 +2072,12 @@ function displaySearchResults(results, searchDropdown, query) {
 
 // 从存储中读取开关状态
 function loadToggleState() {
-    chrome.storage.sync.get(['menuModificationEnabled', 'headerActionsPosition'], (result) => {
+    chrome.storage.sync.get(['menuModificationEnabled', 'headerActionsPosition', 'autoRefreshOpenedTab'], (result) => {
         const enabled = result.menuModificationEnabled !== false; // 默认为true
         headerActionsPosition = result.headerActionsPosition === 'left' ? 'left' : 'right';
+        autoRefreshOpenedTab = result.autoRefreshOpenedTab !== false; // 默认为true
         isMenuModificationEnabled = enabled;
-        console.log('ERP Menu Plugin: Menu modification enabled:', enabled, 'header position:', headerActionsPosition);
+        console.log('ERP Menu Plugin: Menu modification enabled:', enabled, 'header position:', headerActionsPosition, 'auto refresh:', autoRefreshOpenedTab);
         
         if (enabled) {
             applyCustomLayout();
@@ -2030,6 +2111,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                 setTimeout(collapseFunc, 50);
             }
         }
+        sendResponse({ success: true });
+    } else if (request.action === 'setAutoRefreshOpenedTab') {
+        autoRefreshOpenedTab = request.enabled !== false;
+        console.log('ERP Menu Plugin: Auto refresh opened tab:', autoRefreshOpenedTab);
         sendResponse({ success: true });
     }
     return true;

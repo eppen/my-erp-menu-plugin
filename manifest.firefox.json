@@ -13,14 +13,14 @@
     }
   },
   "name": "ERP Menu Layout Modifier",
-  "version": "1.2.33",
+  "version": "1.2.34",
   "description": "Modify the menu layout of the ERP system. Includes a public demo page for store review testing.",
   "icons": {
     "16": "images/icon-16.png",
     "48": "images/icon-48.png",
     "128": "images/icon-128.png"
   },
-  "permissions": ["activeTab", "scripting", "storage"],
+  "permissions": ["activeTab", "storage"],
   "background": {
     "scripts": ["background.js"]
   },

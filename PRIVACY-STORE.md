@@ -35,12 +35,6 @@ Stores local user preferences only: whether menu modification is enabled, favori
 Used when the user toggles the feature from the extension popup, so the active ERP/demo tab can be notified to apply or restore the menu layout.
 ```
 
-### `scripting`
-
-```text
-Supports injecting the extension’s layout scripts and styles into matched ERP/demo pages so the sidebar can be transformed into the top + sub-menu layout.
-```
-
 ### Host / content script matches（若表单要求说明主机权限）
 
 ```text
